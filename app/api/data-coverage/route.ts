@@ -51,22 +51,32 @@ export async function GET() {
     if (accountError) throw accountError
     if (!account) return NextResponse.json({ error: 'No linked Spartan account.' }, { status: 403 })
 
-    const [vaultResult, intelRowsResult, intelCount, archivedIntelCount, expiredIntelCount, historyCount, eventCount, historyRowsResult, eventRowsResult, registryResult] = await Promise.all([
+    const [vaultResult, vaultFieldSampleResult, intelRowsResult, intelFieldSampleResult, intelCount, archivedIntelCount, expiredIntelCount, historyCount, eventCount, historyRowsResult, eventRowsResult, registryResult] = await Promise.all([
       db.from('spartan_capture_vault')
-        .select('capture_id,source,page_kind,captured_at,parsed_payload,raw_payload')
+        .select('capture_id,source,page_kind,captured_at')
         .eq('user_id', account.id).order('captured_at', { ascending: false }).limit(1500),
-      db.from('spartan_intel_records_with_archive').select('page_kind,source,captured_at,expires_at,archived,parsed_payload,raw_payload,raw_text,metrics').eq('user_id', account.id).order('captured_at', { ascending: false }).limit(1500),
+      db.from('spartan_capture_vault')
+        .select('page_kind,parsed_payload')
+        .eq('user_id', account.id).order('captured_at', { ascending: false }).limit(150),
+      db.from('spartan_intel_records_with_archive')
+        .select('page_kind,source,captured_at,expires_at,archived')
+        .eq('user_id', account.id).order('captured_at', { ascending: false }).limit(1500),
+      db.from('spartan_intel_records_with_archive')
+        .select('page_kind,parsed_payload,metrics,raw_text')
+        .eq('user_id', account.id).order('captured_at', { ascending: false }).limit(150),
       db.from('spartan_intel_records_with_archive').select('id', { count: 'exact', head: true }).eq('user_id', account.id),
       db.from('spartan_operational_archive').select('source_id', { count: 'exact', head: true }).eq('source_table', 'spartan_intel_records').eq('record->>user_id', account.id),
       db.from('spartan_intel_records_with_archive').select('id', { count: 'exact', head: true }).eq('user_id', account.id).lt('expires_at', new Date().toISOString()),
       db.from('spartan_province_history').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       db.from('spartan_event_history').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       db.from('spartan_province_history').select('acres,networth,population,peons,soldiers,off_specs,def_specs,elites,thieves,wizards,generals,prisoners,war_horses,offense,defense,defense_home,o_tpa,d_tpa,o_wpa,d_wpa,build_efficiency,wages').eq('user_id', user.id).order('observed_at', { ascending: false }).limit(250),
-      db.from('spartan_event_history').select('event_type,attacker,defender,target_kingdom,acres_change,troops_lost,thieves_lost,wizards_lost,gold_change,food_change,runes_change,payload').eq('user_id', user.id).order('occurred_at', { ascending: false }).limit(250),
+      db.from('spartan_event_history').select('event_type,attacker,defender,target_kingdom,acres_change,troops_lost,thieves_lost,wizards_lost,gold_change,food_change,runes_change,attacker_kingdom:payload->>attacker_kingdom,defender_kingdom:payload->>defender_kingdom,return_hours:payload->>return_hours,unit_losses:payload->>unit_losses,capture_id:payload->>capture_id,normalizer:payload->>normalizer,kills:payload->>kills,prisoners:payload->>prisoners,spec_creds:payload->>spec_creds,peasants_reported:payload->>peasants_reported,offense_sent:payload->>offense_sent,generals:payload->>generals,people_killed:payload->>people_killed').eq('user_id', user.id).order('occurred_at', { ascending: false }).limit(250),
       db.from('spartan_province_registry').select('province_id,province_name,kingdom_code,last_seen_at,metadata').or(`user_id.eq.${user.id},user_id.eq.${account.id}`).eq('province_name', account.province_name).limit(100),
     ])
     if (vaultResult.error) throw vaultResult.error
+    if (vaultFieldSampleResult.error) throw vaultFieldSampleResult.error
     if (intelRowsResult.error) throw intelRowsResult.error
+    if (intelFieldSampleResult.error) throw intelFieldSampleResult.error
     if (intelCount.error) throw intelCount.error
     if (archivedIntelCount.error) throw archivedIntelCount.error
     if (expiredIntelCount.error) throw expiredIntelCount.error
@@ -77,7 +87,9 @@ export async function GET() {
     if (registryResult.error) throw registryResult.error
 
     const captures = vaultResult.data || []
+    const captureFieldSample = vaultFieldSampleResult.data || []
     const intelRows = intelRowsResult.data || []
+    const intelFieldSample = intelFieldSampleResult.data || []
     const intelByKind = new Map<string, any>()
     for (const row of intelRows) {
       const kind = row.page_kind || 'unknown'
@@ -87,7 +99,7 @@ export async function GET() {
       current.archived += row.archived === true ? 1 : 0
       current.stale += row.archived === true || (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) ? 1 : 0
       current.sources.add(row.source || 'unknown')
-      const parsed = row.parsed_payload?.data ?? row.parsed_payload ?? row.raw_payload ?? {}
+      const parsed = row.parsed_payload?.data ?? row.parsed_payload ?? {}
       const keys = keysIn(parsed)
       keysIn(row.metrics, keys)
       const rawText = String(row.raw_text || parsed?.data_simple || '')
@@ -108,12 +120,19 @@ export async function GET() {
       current.count += 1
       current.latest ||= row.captured_at
       if (row.source) { current.sources.add(row.source); bySource.set(row.source, (bySource.get(row.source) || 0) + 1) }
-      const parsed = row.parsed_payload?.data ?? row.parsed_payload ?? row.raw_payload ?? {}
-      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length) current.structured += 1
-      const keys = keysIn(parsed)
-      keys.forEach(key => { allKeys.add(key); fieldCounts.set(key, (fieldCounts.get(key) || 0) + 1) })
       byKind.set(kind, current)
     }
+    const structuredByKind = new Map<string, number>()
+    for (const row of captureFieldSample) {
+      const kind = row.page_kind || 'unknown'
+      const parsed = row.parsed_payload?.data ?? row.parsed_payload ?? {}
+      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length) {
+        structuredByKind.set(kind, (structuredByKind.get(kind) || 0) + 1)
+      }
+      const keys = keysIn(parsed)
+      keys.forEach(key => { allKeys.add(key); fieldCounts.set(key, (fieldCounts.get(key) || 0) + 1) })
+    }
+    for (const [kind, row] of byKind) row.structured = structuredByKind.get(kind) || 0
 
     const captureIds = captures.slice(0, 200).map(row => row.capture_id).filter(Boolean)
     const flowResult = captureIds.length
@@ -141,8 +160,8 @@ export async function GET() {
     const eventFields = [
       ...countStoredFields(eventRows, ['event_type','attacker','defender','target_kingdom','acres_change','troops_lost','thieves_lost','wizards_lost','gold_change','food_change','runes_change']),
       ...['attacker_kingdom','defender_kingdom','return_hours','unit_losses','capture_id','normalizer','kills','prisoners','spec_creds','peasants_reported','offense_sent','generals','people_killed'].map(key => ({
-        key: 'payload.' + key, records: eventRows.filter(row => row.payload?.[key] != null).length,
-        present: eventRows.some(row => row.payload?.[key] != null),
+        key: 'payload.' + key, records: eventRows.filter(row => row[key] != null).length,
+        present: eventRows.some(row => row[key] != null),
       })),
     ]
     const flows = flowResult.data || []
@@ -166,7 +185,12 @@ export async function GET() {
         registryProvinces: registryResult.data?.length || 0,
       },
       coverage: {
-        kinds, intelKinds, intelSampleLimit: 1500, intelTruncated: intelRows.length === 1500, sources: [...bySource.entries()].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
+        kinds, intelKinds, intelSampleLimit: 1500, intelTruncated: intelRows.length === 1500,
+        captureFieldSampleLimit: 150, captureFieldSampleSize: captureFieldSample.length,
+        captureFieldSampleTruncated: captures.length > captureFieldSample.length,
+        intelFieldSampleLimit: 150, intelFieldSampleSize: intelFieldSample.length,
+        intelFieldSampleTruncated: intelRows.length > intelFieldSample.length,
+        sources: [...bySource.entries()].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
         fields, historyFields, eventFields, flows: [...flowByKind.values()],
         registry: (registryResult.data || []).map(row => ({
           province: row.province_name, kingdom: row.kingdom_code, latest: row.last_seen_at,
