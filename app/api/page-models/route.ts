@@ -12,6 +12,7 @@ import { buildThieveryModel } from '@/lib/spartan/thievery-model'
 import { mergeGrids, armiesFrom, parseStats, type GridCapture } from '@/lib/spartan/intel-site'
 
 const { destinationKingdomForEvent } = require('../../../lib/spartan/return-time.cjs')
+const { summarizeThroneFreshness } = require('../../../lib/spartan/throne-freshness.cjs')
 
 export const dynamic = 'force-dynamic'
 
@@ -951,6 +952,19 @@ export async function GET(request: Request) {
         const sorted = [...list].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
         return { name, own: name === account.province_name, kd: sorted[0].kd, latest: sorted[0], series: sorted.slice(0, 40).reverse().map(sn => ({ at: sn.at, ...sn.nums })), captures: list.length }
       }).sort((a, b) => Number(b.own) - Number(a.own) || Date.parse(b.latest.at) - Date.parse(a.latest.at))
+      // The hero/current status follows the same newest Throne snapshot shown at the top.
+      // Older expired or archived captures remain part of the trend sample, but cannot
+      // make a fresh primary capture appear stale.
+      const ownPrimary = provinces.find(p => p.name === account.province_name)?.latest || null
+      const primaryRecord = ownPrimary
+        ? records.find(r => String(r.id) === String(ownPrimary.id)) || null
+        : null
+      const throneFreshness = summarizeThroneFreshness(primaryRecord, records)
+      body.dataFreshness = {
+        ...body.dataFreshness,
+        primary: throneFreshness.primary,
+        history: throneFreshness.history,
+      }
       body.model = { provinces, own: account.province_name }
       body.fields = []
     }
