@@ -11,6 +11,12 @@ type Coverage = {
     intelKinds: Array<{ page_kind: string; count: number; latest: string | null; archived: number; stale: number; sources: string[]; fields: string[]; destinations: string[] }>
     intelSampleLimit: number
     intelTruncated: boolean
+    captureFieldSampleLimit: number
+    captureFieldSampleSize: number
+    captureFieldSampleTruncated: boolean
+    intelFieldSampleLimit: number
+    intelFieldSampleSize: number
+    intelFieldSampleTruncated: boolean
     sources: Array<{ source: string; count: number }>
     fields: Array<{ name: string; fields: Array<{ key: string; records: number; present: boolean }> }>
     historyFields: Array<{ key: string; records: number; present: boolean }>
@@ -78,22 +84,24 @@ export default function DataCoveragePage() {
           {!data.coverage.intelKinds.length&&<p style={{fontSize:11,color:'#8993a1'}}>No structured Intel records are linked to this account yet.</p>}
         </div>
         {data.coverage.intelTruncated&&<p style={{fontSize:10,color:C.amber,marginTop:10}}>Intel inventory is capped at {fmt(data.coverage.intelSampleLimit)} records.</p>}
+        <p style={{fontSize:10,color:'#8993a1',marginTop:6}}>Field names are derived from the latest {fmt(data.coverage.intelFieldSampleSize)} Intel records{data.coverage.intelFieldSampleTruncated ? ` (sample capped at ${fmt(data.coverage.intelFieldSampleLimit)}; older labels may not appear)` : ' (full available sample)'}.</p>
       </Panel>
       <Grid>
         <Panel title="CAPTURE TYPES → SITE DESTINATIONS" sub="Captured page types and their known or candidate destinations. Verify page consumers before treating a mapping as complete.">
           <div style={{display:'grid',gap:9}}>
             {data.coverage.kinds.map(row=><div key={row.page_kind} style={{padding:12,border:'1px solid rgba(255,255,255,.07)',borderRadius:10,background:'rgba(255,255,255,.02)'}}>
               <div style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><b style={{fontSize:12}}>{row.page_kind}</b><Tag color={C.cyan}>{fmt(row.count)} captures</Tag></div>
-              <div style={{fontSize:10,color:'#8d9baa',marginTop:6}}>Latest {ago(row.latest)} · {row.structured} structured · {row.sources.join(', ') || 'source unknown'}</div>
+              <div style={{fontSize:10,color:'#8d9baa',marginTop:6}}>Latest {ago(row.latest)} · {row.structured} structured in sample · {row.sources.join(', ') || 'source unknown'}</div>
               <div style={{display:'flex',gap:5,flexWrap:'wrap',marginTop:8}}>{row.destinations.map(dest=><Tag key={dest} color={C.green}>{dest}</Tag>)}</div>
             </div>)}
           </div>
+          <p style={{fontSize:10,color:'#8993a1',marginTop:8}}>Structured counts are from the latest {fmt(data.coverage.captureFieldSampleSize)} capture payloads, not the full inventory.</p>
         </Panel>
         <Panel title="CAPTURE SOURCES" sub="Which intake paths contribute data.">
           {data.coverage.sources.map(row=><div key={row.source} style={{display:'flex',justifyContent:'space-between',padding:'9px 0',borderBottom:'1px solid rgba(255,255,255,.06)',fontSize:11}}><span>{row.source}</span><b>{fmt(row.count)}</b></div>)}
         </Panel>
       </Grid>
-      <Panel title="FIELD-LEVEL COVERAGE" sub="Counts are across the most recent captures scanned. A present field is not automatically proof that a page consumes it.">
+      <Panel title="FIELD-LEVEL COVERAGE" sub={`Counts are across the latest ${fmt(data.coverage.captureFieldSampleSize)} capture payloads${data.coverage.captureFieldSampleTruncated ? ` (sample capped at ${fmt(data.coverage.captureFieldSampleLimit)}; older fields may not appear)` : ''}. A present field is not automatically proof that a page consumes it.`}>
         {data.coverage.fields.map(group=><div key={group.name} style={{marginBottom:16}}>
           <b style={{fontSize:11,letterSpacing:'.1em'}}>{group.name.toUpperCase()}</b>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:6,marginTop:8}}>
