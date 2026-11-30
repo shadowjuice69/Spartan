@@ -161,7 +161,7 @@ export async function GET() {
       key, records: rows.filter(row => row[key] != null).length, present: rows.some(row => row[key] != null),
     }))
     const historyFields = countStoredFields(historyRowsResult.data || [], ['acres','networth','population','peons','soldiers','off_specs','def_specs','elites','thieves','wizards','generals','prisoners','war_horses','offense','defense','defense_home','o_tpa','d_tpa','o_wpa','d_wpa','build_efficiency','wages'])
-    const eventRows = eventRowsResult.data || []
+    const eventRows = (eventRowsResult.data || []) as Array<Record<string, any>>
     const eventFields = [
       ...countStoredFields(eventRows, ['event_type','attacker','defender','target_kingdom','acres_change','troops_lost','thieves_lost','wizards_lost','gold_change','food_change','runes_change']),
       ...['attacker_kingdom','defender_kingdom','return_hours','unit_losses','capture_id','normalizer','kills','prisoners','spec_creds','peasants_reported','offense_sent','generals','people_killed'].map(key => ({
