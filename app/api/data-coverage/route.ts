@@ -99,6 +99,11 @@ export async function GET() {
       current.archived += row.archived === true ? 1 : 0
       current.stale += row.archived === true || (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) ? 1 : 0
       current.sources.add(row.source || 'unknown')
+      intelByKind.set(kind, current)
+    }
+    for (const row of intelFieldSample) {
+      const kind = row.page_kind || 'unknown'
+      const current = intelByKind.get(kind) || { page_kind: kind, count: 0, latest: null, archived: 0, stale: 0, sources: new Set<string>(), fields: new Set<string>() }
       const parsed = row.parsed_payload?.data ?? row.parsed_payload ?? {}
       const keys = keysIn(parsed)
       keysIn(row.metrics, keys)
