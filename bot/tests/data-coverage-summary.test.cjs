@@ -1,0 +1,51 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+
+const route = fs.readFileSync('app/api/data-coverage/route.ts', 'utf8')
+const page = fs.readFileSync('app/command/data-coverage/page.tsx', 'utf8')
+
+test('capture inventory is lean while field and structured analysis uses a bounded parsed sample', () => {
+  assert.match(route, /from\('spartan_capture_vault'\)\s*\.select\('capture_id,source,page_kind,captured_at'\)[\s\S]*?\.limit\(1500\)/)
+  assert.match(route, /from\('spartan_capture_vault'\)\s*\.select\('page_kind,parsed_payload'\)[\s\S]*?\.limit\(150\)/)
+  assert.match(route, /for \(const row of captureFieldSample\)/)
+  assert.match(route, /structuredByKind\.set\(kind/)
+  assert.match(page, /structured in sample/)
+  assert.match(page, /captureFieldSampleSize/)
+  assert.match(page, /captureFieldSampleTruncated/)
+})
+
+test('Intel inventory is lean and raw-text field discovery is retained only in the 150-row sample', () => {
+  assert.match(route, /from\('spartan_intel_records_with_archive'\)\s*\.select\('page_kind,source,captured_at,expires_at,archived'\)[\s\S]*?\.limit\(1500\)/)
+  assert.match(route, /from\('spartan_intel_records_with_archive'\)\s*\.select\('page_kind,parsed_payload,metrics,raw_text'\)[\s\S]*?\.limit\(150\)/)
+  assert.match(route, /for \(const row of intelFieldSample\)/)
+  assert.match(route, /rawText\.split\(/)
+  assert.match(page, /intelFieldSampleSize/)
+  assert.match(page, /older labels may not appear/)
+  assert.doesNotMatch(route, /raw_payload/)
+})
+
+test('history, event, flow, registry and exact head-count coverage remain bounded and intact', () => {
+  assert.match(route, /select\('id', \{ count: 'exact', head: true \}\)/)
+  assert.match(route, /spartan_province_history'\)\.select\('acres,[^']+'\)[\s\S]*?\.limit\(250\)/)
+  assert.match(route, /spartan_event_history'\)\.select\('event_type,[^']*people_killed:payload->>people_killed'\)[\s\S]*?\.limit\(250\)/)
+  assert.doesNotMatch(route, /select\([^\n]*,payload\)/)
+  assert.match(route, /spartan_data_flow'\)\.select\('capture_id,page_kind,source,status,stage,processed_at,created_at'\)[\s\S]*?\.limit\(500\)/)
+  assert.match(route, /spartan_province_registry'\)\.select\('province_id,province_name,kingdom_code,last_seen_at,metadata'\)[\s\S]*?\.limit\(100\)/)
+  assert.match(route, /intelCount\.count/)
+  assert.match(route, /archivedIntelCount\.count/)
+  assert.match(route, /expiredIntelCount\.count/)
+  assert.match(route, /historyCount\.count/)
+  assert.match(route, /eventCount\.count/)
+})
+
+test('inventory caps and sample caps are separately reported to the UI', () => {
+  assert.match(route, /captureLimit: 1500/)
+  assert.match(route, /truncated: captures\.length === 1500/)
+  assert.match(route, /intelSampleLimit: 1500/)
+  assert.match(route, /intelTruncated: intelRows\.length === 1500/)
+  assert.match(route, /captureFieldSampleLimit: 150/)
+  assert.match(route, /intelFieldSampleLimit: 150/)
+  assert.match(page, /capped at \{fmt\(data\.coverage\.intelFieldSampleLimit\)\}/)
+  assert.match(page, /capped at \{fmt\(data\.coverage\.captureFieldSampleLimit\)\}/)
+})
