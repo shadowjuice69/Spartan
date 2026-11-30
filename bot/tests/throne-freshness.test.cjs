@@ -55,3 +55,23 @@ test('fresh and archived records are reported in separate primary and history fi
   assert.equal(result.primary.stale, false)
   assert.equal(result.history.archivedRecords, 1)
 })
+
+const fs = require('node:fs')
+
+test('Throne API separates the displayed primary snapshot from older history records', () => {
+  const route = fs.readFileSync('app/api/page-models/route.ts', 'utf8')
+  assert.match(route, /const ownPrimary = provinces\.find/)
+  assert.match(route, /const primaryRecord = ownPrimary/)
+  assert.match(route, /summarizeThroneFreshness\(primaryRecord, records\)/)
+  assert.match(route, /primary: throneFreshness\.primary/)
+  assert.match(route, /history: throneFreshness\.history/)
+})
+
+test('Throne page uses a primary warning and a separate neutral history indicator', () => {
+  const ui = fs.readFileSync('components/spartan/ui.tsx', 'utf8')
+  assert.match(ui, /primaryThroneStale &&/)
+  assert.match(ui, /<b>PRIMARY THRONE DATA<\/b>/)
+  assert.match(ui, /throneHistoryStale > 0 &&/)
+  assert.match(ui, /<b>HISTORICAL SAMPLE<\/b>/)
+  assert.match(ui, /do not determine the primary Throne status/)
+})
