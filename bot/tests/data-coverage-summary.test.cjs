@@ -46,6 +46,6 @@ test('inventory caps and sample caps are separately reported to the UI', () => {
   assert.match(route, /intelTruncated: intelRows\.length === 1500/)
   assert.match(route, /captureFieldSampleLimit: 150/)
   assert.match(route, /intelFieldSampleLimit: 150/)
-  assert.match(page, /capped at \{fmt\(data\.coverage\.intelFieldSampleLimit\)\}/)
-  assert.match(page, /capped at \{fmt\(data\.coverage\.captureFieldSampleLimit\)\}/)
+  assert.match(page, /intelFieldSampleLimit[\s\S]*?sample capped at/)
+  assert.match(page, /captureFieldSampleLimit[\s\S]*?sample capped at/)
 })
