@@ -136,6 +136,14 @@ export function Shell(props: {
   const modelFreshness = Array.isArray(props.data?.model?.freshness) ? props.data.model.freshness : []
   const staleCount = Number(props.data?.dataFreshness?.staleRecords ?? modelFreshness.filter((item: any) => item.stale).length ?? 0)
   const archivedCount = Number(props.data?.dataFreshness?.archivedRecords ?? modelFreshness.filter((item: any) => item.archived).length ?? 0)
+  const isThronePage = path === '/command/throne'
+  const hasThroneFreshness = isThronePage && props.data?.dataFreshness
+    && Object.prototype.hasOwnProperty.call(props.data.dataFreshness, 'primary')
+  const primaryThroneStale = hasThroneFreshness
+    ? Boolean(props.data.dataFreshness.primary?.stale)
+    : staleCount > 0
+  const throneHistoryStale = Number(props.data?.dataFreshness?.history?.staleRecords ?? 0)
+  const throneHistoryArchived = Number(props.data?.dataFreshness?.history?.archivedRecords ?? 0)
   const nav = (list: Array<[string, string]>) => list.map(([label, href]) => (
     <button key={label} className="sp-nav" data-on={href === path ? '1' : '0'} onClick={() => router.push(href)}>{label}</button>
   ))
@@ -170,7 +178,16 @@ export function Shell(props: {
         {props.error && (
           <div className="sp-err"><span><b>DATA CORE NOTICE</b> · {props.error}</span>{props.reload && <button className="sp-btn" onClick={props.reload}>Retry</button>}</div>
         )}
-        {staleCount > 0 && <div style={{marginBottom:14,padding:'11px 13px',border:'1px solid rgba(229,180,107,.3)',background:'rgba(229,180,107,.07)',borderRadius:9,color:'#e5b46b',fontSize:10,lineHeight:1.5}}><b>LAST-KNOWN DATA</b> · This page's data sample includes {staleCount} expired or archived records{archivedCount ? ` (${archivedCount} archived)` : ''}. Original capture times are preserved; verify freshness before acting on older intelligence.</div>}
+        {isThronePage ? (
+          <>
+            {primaryThroneStale && <div style={{marginBottom:14,padding:'11px 13px',border:'1px solid rgba(229,180,107,.3)',background:'rgba(229,180,107,.07)',borderRadius:9,color:'#e5b46b',fontSize:10,lineHeight:1.5}}>
+              <b>PRIMARY THRONE DATA</b> · The latest Throne capture is expired or archived. Capture Throne again before relying on these values as current.
+            </div>}
+            {throneHistoryStale > 0 && <div style={{marginBottom:14,padding:'10px 13px',border:'1px solid rgba(148,163,184,.18)',background:'rgba(148,163,184,.045)',borderRadius:9,color:'#9aa8b7',fontSize:10,lineHeight:1.5}}>
+              <b>HISTORICAL SAMPLE</b> · {throneHistoryStale} older capture{throneHistoryStale === 1 ? '' : 's'} in the history sample {throneHistoryStale === 1 ? 'is' : 'are'} expired or archived{throneHistoryArchived ? ` (${throneHistoryArchived} archived)` : ''}. These records are retained for history and do not determine the primary Throne status.
+            </div>}
+          </>
+        ) : staleCount > 0 && <div style={{marginBottom:14,padding:'11px 13px',border:'1px solid rgba(229,180,107,.3)',background:'rgba(229,180,107,.07)',borderRadius:9,color:'#e5b46b',fontSize:10,lineHeight:1.5}}><b>LAST-KNOWN DATA</b> · This page's data sample includes {staleCount} expired or archived records{archivedCount ? ` (${archivedCount} archived)` : ''}. Original capture times are preserved; verify freshness before acting on older intelligence.</div>}
         {props.children}
       </main>
     </div>
