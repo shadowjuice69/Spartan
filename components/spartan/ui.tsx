@@ -117,7 +117,7 @@ const NAV_OWNER: Array<[string, string]> = [['Owner Console', '/owner/accounts']
 
 export function Shell(props: {
   title: string; eyebrow: string; subtitle: string; accent: string
-  data?: any; error?: string; loading?: boolean; reload?: () => void
+  data?: any; error?: string; loading?: boolean; retrying?: boolean; reload?: () => void
   right?: ReactNode; children: ReactNode
 }) {
   const router = useRouter()
@@ -172,7 +172,7 @@ export function Shell(props: {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {props.right}
             <span className="sp-pill"><span className="sp-dot" />{props.data?.province ? `${props.data.province} (${props.data.kingdom})` : 'Spartan'}{props.data?.generatedAt ? ` · ${ago(props.data.generatedAt)}` : ''}</span>
-            {props.reload && <button className="sp-btn" onClick={props.reload}>{props.loading ? 'Loading…' : 'Refresh'}</button>}
+            {props.reload && <button className="sp-btn" onClick={props.reload}>{props.retrying ? 'Retrying…' : props.loading ? 'Loading…' : 'Refresh'}</button>}
           </div>
         </header>
         {props.error && (
@@ -532,29 +532,49 @@ export function usePageModel(page: string, query = '') {
   const [data, setData] = useState<any>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          const response = await fetch(`/api/page-models?page=${encodeURIComponent(page)}${query}`, { cache: 'no-store' })
-          const body = await response.json().catch(() => ({}))
-          if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
-          setData(body)
-          setError('')
-          return
-        } catch (err) {
-          if (attempt === 1) {
-            setError(err instanceof Error ? err.message : 'Request failed')
-          } else {
-            await new Promise(resolve => setTimeout(resolve, 1200))
+  const [retrying, setRetrying] = useState(false)
+  const inFlight = useRef<Promise<void> | null>(null)
+
+  const load = useCallback(() => {
+    // Timer, visibility, and manual refresh can fire together. Share one request
+    // so a slow page does not stack identical database-heavy API calls.
+    if (inFlight.current) return inFlight.current
+
+    const request = (async () => {
+      setLoading(true)
+      setRetrying(false)
+      setError('')
+      try {
+        const retryDelays = [1000, 2000]
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            const response = await fetch(`/api/page-models?page=${encodeURIComponent(page)}${query}`, { cache: 'no-store' })
+            const body = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+            // Keep the last good model in state until a replacement succeeds.
+            setData(body)
+            setError('')
+            return
+          } catch (err) {
+            if (attempt === 2) {
+              setError(err instanceof Error ? err.message : 'Request failed')
+              return
+            }
+            setRetrying(true)
+            await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]))
           }
         }
+      } finally {
+        setRetrying(false)
+        setLoading(false)
+        inFlight.current = null
       }
-    } finally {
-      setLoading(false)
-    }
+    })()
+
+    inFlight.current = request
+    return request
   }, [page, query])
+
   useEffect(() => {
     load()
     // Keep time-sensitive pages fresh without polling every dashboard every minute.
@@ -574,7 +594,7 @@ export function usePageModel(page: string, query = '') {
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [load, page])
-  return { data, error, loading, reload: load }
+  return { data, error, loading, retrying, reload: load }
 }
 
 export function seriesFrom(history: any[], key: string, name: string, color: string, format?: (v: number) => string): Series {
