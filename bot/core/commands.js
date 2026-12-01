@@ -1,5 +1,7 @@
 const { REST, Routes } = require('discord.js');
 
+const clearbotCommand={name:'clearbot',description:'Clean up configured Spartan bot messages'};
+
 const spartanCommand={name:'spartan',description:'Spartan command and access center',options:[
 {name:'register',description:'Register this Discord identity for Spartan',type:1},
 {name:'status',description:'Show your Spartan access status',type:1},
@@ -160,7 +162,7 @@ const adminCommand={name:'spartan-admin',description:'Spartan administration',op
 ]},
 ]};
 
-const topLevel=[];
+const topLevel=[clearbotCommand];
 
 async function register(client){
  const token=process.env.DISCORD_TOKEN;const clientId=process.env.CLIENT_ID;if(!token||!clientId)throw new Error('DISCORD_TOKEN and CLIENT_ID are required for command registration.');
