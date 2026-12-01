@@ -1,6 +1,6 @@
 const { REST, Routes } = require('discord.js');
 
-const clearbotCommand={name:'clearbot',description:'Clean up configured Spartan bot messages'};
+const clearbotCommand={name:'clearbot',description:'Clean up configured Spartan bot messages',default_member_permissions:'8',dm_permission:false};
 
 const spartanCommand={name:'spartan',description:'Spartan command and access center',options:[
 {name:'register',description:'Register this Discord identity for Spartan',type:1},
