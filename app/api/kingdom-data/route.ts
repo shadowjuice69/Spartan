@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { parseKingdomStructured, type KingdomProvince } from '@/lib/spartan/kingdom-data'
 
+const { mergeIntelRows } = require('../../../lib/spartan/intel-archive-merge.cjs')
+
 export const dynamic = 'force-dynamic'
 
 function adminClient() {
@@ -49,41 +51,38 @@ export async function GET() {
       return NextResponse.json({ error: 'Your Spartan account is not linked to a kingdom.' }, { status: 403 })
     }
 
-    // The vault is raw evidence and may be compacted. The archive-aware
-    // canonical view must be read alongside it so old and current kingdom
-    // snapshots remain available even while a vault receipt still exists.
-    const [{ data: captures, error: captureError }, { data: intelRows, error: intelError }] = await Promise.all([
+    // Keep the hot canonical table and cold archive on separate, narrow paths.
+    // Filtering the archive JSON before projection avoids the archive-aware view's
+    // whole-archive jsonb_populate_record conversion.
+    const [{ data: captures, error: captureError }, { data: hotRows, error: hotError }, { data: archivedRows, error: archiveError }] = await Promise.all([
       db.from('spartan_capture_vault')
         .select('capture_id,captured_at,kingdom_id,parsed_payload,raw_text,raw_payload')
         .eq('kingdom_id', account.province_location)
         .eq('page_kind', 'kingdom')
         .order('captured_at', { ascending: false })
         .limit(60),
-      db.from('spartan_intel_records_with_archive')
+      db.from('spartan_intel_records')
         .select('id,capture_id,captured_at,kingdom_id,parsed_payload,raw_text,raw_payload')
         .eq('kingdom_id', account.province_location)
         .eq('page_kind', 'kingdom')
         .order('captured_at', { ascending: false })
         .limit(60),
+      db.from('spartan_operational_archive')
+        .select('source_id,archived_at,id:record->>id,capture_id:record->>capture_id,captured_at:record->>captured_at,kingdom_id:record->>kingdom_id,parsed_payload:record->parsed_payload,raw_text:record->>raw_text,raw_payload:record->raw_payload')
+        .eq('source_table', 'spartan_intel_records')
+        .eq('record->>kingdom_id', account.province_location)
+        .eq('record->>page_kind', 'kingdom'),
     ])
 
     if (captureError) throw captureError
-    if (intelError) throw intelError
+    if (hotError) throw hotError
+    if (archiveError) throw archiveError
 
-    const byCapture = new Map<string, CaptureRow>()
-    // Prefer canonical parsed Intel where both layers contain the same capture.
-    for (const row of intelRows || []) {
-      const key = String(row.capture_id || row.id || '')
-      if (key) byCapture.set(key, { ...row, capture_id: key } as CaptureRow)
-    }
-    // Keep vault-only evidence visible until it has a canonical projection.
-    for (const row of captures || []) {
-      const key = String(row.capture_id || '')
-      if (key && !byCapture.has(key)) byCapture.set(key, row as CaptureRow)
-    }
-    const sourceRows: CaptureRow[] = [...byCapture.values()]
-      .sort((a, b) => Date.parse(b.captured_at) - Date.parse(a.captured_at))
-      .slice(0, 60)
+    // Current canonical rows win duplicate capture IDs; archive-only snapshots
+    // remain eligible, then vault-only evidence fills any remaining gaps.
+    const canonicalRows = mergeIntelRows(hotRows || [], archivedRows || [], 60)
+    const sourceRows: CaptureRow[] = mergeIntelRows(canonicalRows, captures || [], 60)
+      .map((row: any) => ({ ...row, capture_id: String(row.capture_id || row.id || '') })) as CaptureRow[]
 
     const snapshots = sourceRows
       .map((row: any) => {
