@@ -5,7 +5,7 @@ const errorHandler = require('../../services/errorHandler');
 
 function validateCleanupIds(channelId, authorId) {
   if (!channelId || !authorId) return { ok: false, reason: 'missing' };
-  if (!/^\\d{17,20}$/.test(String(channelId)) || !/^\\d{17,20}$/.test(String(authorId))) {
+  if (!/^\d{17,20}$/.test(String(channelId)) || !/^\d{17,20}$/.test(String(authorId))) {
     return { ok: false, reason: 'invalid' };
   }
   return { ok: true };
