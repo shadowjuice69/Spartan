@@ -68,7 +68,7 @@ export async function GET() {
         .order('captured_at', { ascending: false })
         .limit(60),
       db.from('spartan_operational_archive')
-        .select('source_id,archived_at,id:record->>id,capture_id:record->>capture_id,captured_at:record->>captured_at,kingdom_id:record->>kingdom_id,parsed_payload:record->parsed_payload,raw_text:record->>raw_text,raw_payload:record->raw_payload')
+        .select('archived_at,id:record->>id,capture_id:record->>capture_id,source_id:record->>source_id,captured_at:record->>captured_at,kingdom_id:record->>kingdom_id,parsed_payload:record->parsed_payload,raw_text:record->>raw_text,raw_payload:record->raw_payload')
         .eq('source_table', 'spartan_intel_records')
         .eq('record->>kingdom_id', account.province_location)
         .eq('record->>page_kind', 'kingdom'),
