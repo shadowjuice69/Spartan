@@ -34,7 +34,7 @@ test('existing daily cleanup function keeps the other retention jobs', () => {
   assert.match(migration, /spartan_retention_cleanup\(\)/)
 })
 
-test('application consumers use the archive-aware Intel read view', () => {
+test('application consumers use the archive-aware view except targeted Kingdom reads', () => {
   const consumers = [
     'app/api/page-models/route.ts',
     'app/api/intel-data/route.ts',
@@ -45,12 +45,20 @@ test('application consumers use the archive-aware Intel read view', () => {
     'app/api/intel-backlog/route.ts',
     'app/api/kingdom-data/route.ts',
   ].map(file => fs.readFileSync(path.join(__dirname, '../..', file), 'utf8'))
-  for (const source of consumers) assert.match(source, /spartan_intel_records_with_archive/)
+  // Shared page-models retains the compatibility view for other pages, while
+  // Kingdom-specific reads bypass it and filter archive JSON before projection.
+  for (const source of consumers.slice(0, 7)) assert.match(source, /spartan_intel_records_with_archive/)
   const coverage = consumers[2]
   assert.match(coverage, /from\('spartan_operational_archive'\)/)
   assert.match(coverage, /record->>user_id/)
-  assert.match(consumers[7], /spartan_capture_vault/)
-  assert.match(consumers[7], /byCapture/)
+  assert.match(consumers[0], /from\('spartan_operational_archive'\)/)
+  assert.match(consumers[0], /record->>page_kind/)
+  assert.match(consumers[0], /mergeIntelRows/)
+  assert.doesNotMatch(consumers[7], /spartan_intel_records_with_archive/)
+  assert.match(consumers[7], /from\('spartan_capture_vault'\)/)
+  assert.match(consumers[7], /from\('spartan_operational_archive'\)/)
+  assert.match(consumers[7], /record->>page_kind/)
+  assert.match(consumers[7], /mergeIntelRows/)
 })
 
 test('Aid has a dedicated page consumer', () => {

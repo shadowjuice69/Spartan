@@ -13,12 +13,15 @@ import { mergeGrids, armiesFrom, parseStats, type GridCapture } from '@/lib/spar
 
 const { destinationKingdomForEvent } = require('../../../lib/spartan/return-time.cjs')
 const { summarizeThroneFreshness } = require('../../../lib/spartan/throne-freshness.cjs')
+const { mergeIntelRows } = require('../../../lib/spartan/intel-archive-merge.cjs')
 
 export const dynamic = 'force-dynamic'
 
 // Lean on purpose: only small columns, never the full page capture (raw_payload).
 // The old Intel query pulled ~18 MB per request and timed out.
 const COLUMNS = 'id,capture_id,source_id,user_id,province_id,kingdom_id,visibility,page_kind,url,source,captured_at,created_at,age,expires_at,archived,archived_at,parsed_payload,raw_text'
+const HOT_COLUMNS = 'id,capture_id,source_id,user_id,province_id,kingdom_id,visibility,page_kind,url,source,captured_at,created_at,age,expires_at,parsed_payload,raw_text'
+const ARCHIVE_COLUMNS = 'archive_source_id:source_id,archived_at,id:record->>id,capture_id:record->>capture_id,source_id:record->>source_id,user_id:record->>user_id,province_id:record->>province_id,kingdom_id:record->>kingdom_id,visibility:record->>visibility,page_kind:record->>page_kind,url:record->>url,source:record->>source,captured_at:record->>captured_at,created_at:record->>created_at,age:record->>age,expires_at:record->>expires_at,parsed_payload:record->parsed_payload,raw_text:record->>raw_text'
 const CACHE = new Map<string, { at: number; body: any }>()
 const TTL_MS = 30_000
 
@@ -573,13 +576,33 @@ export async function GET(request: Request) {
     // 90 raw-text/parsed-payload records twice for that page.
     let records: Rec[] = []
     if (page !== 'intel') {
-      let recordsQuery = db.from('spartan_intel_records_with_archive').select(COLUMNS).in('page_kind', KINDS[page])
-      // Discord bot reports are loaded separately for Magic/Thievery so a busy bot
-      // feed cannot crowd the actual Utopia page captures out of the 90-row window.
-      if (page === 'magic' || page === 'thievery') recordsQuery = recordsQuery.neq('source', 'discord-bot')
-      const recordsResult = await recordsQuery.or(scope).order('captured_at', { ascending: false }).order('created_at', { ascending: false }).limit(90)
-      if (recordsResult.error) fail(recordsResult.error)
-      records = ((recordsResult.data || []) as Rec[]).filter(r =>
+      if (page === 'kingdom') {
+        // Kingdom reads the hot table and the filtered archive independently.
+        // The archive query projects only fields this page parses; it does not
+        // expand every archived JSON record through the shared compatibility view.
+        const archiveScope = `record->>kingdom_id.eq.${account.province_location},record->>kingdom_id.is.null`
+        const [hotResult, archiveResult] = await Promise.all([
+          db.from('spartan_intel_records').select(HOT_COLUMNS)
+            .in('page_kind', KINDS[page]).or(scope)
+            .order('captured_at', { ascending: false }).order('created_at', { ascending: false }).limit(90),
+          db.from('spartan_operational_archive').select(ARCHIVE_COLUMNS)
+            .eq('source_table', 'spartan_intel_records')
+            .eq('record->>page_kind', 'kingdom')
+            .or(archiveScope),
+        ])
+        if (hotResult.error) fail(hotResult.error)
+        if (archiveResult.error) fail(archiveResult.error)
+        records = mergeIntelRows(hotResult.data || [], archiveResult.data || [], 90) as Rec[]
+      } else {
+        let recordsQuery = db.from('spartan_intel_records_with_archive').select(COLUMNS).in('page_kind', KINDS[page])
+        // Discord bot reports are loaded separately for Magic/Thievery so a busy bot
+        // feed cannot crowd the actual Utopia page captures out of the 90-row window.
+        if (page === 'magic' || page === 'thievery') recordsQuery = recordsQuery.neq('source', 'discord-bot')
+        const recordsResult = await recordsQuery.or(scope).order('captured_at', { ascending: false }).order('created_at', { ascending: false }).limit(90)
+        if (recordsResult.error) fail(recordsResult.error)
+        records = (recordsResult.data || []) as Rec[]
+      }
+      records = records.filter(r =>
         !(sharedPages.has(page) && r.visibility === 'own' && r.user_id !== user.id && r.user_id !== account.id) &&
         (r.source !== 'discord-bot' || isStructuredBotIntelText(r.raw_text))
       )
@@ -1104,9 +1127,19 @@ export async function GET(request: Request) {
         const d = parseKingdomDetails(r.raw_text || '')
         if (d.code && !byCode.has(d.code)) byCode.set(d.code, { ...d, capturedAt: when(r) })
       }
-      const gridResult = await db.from('spartan_intel_records_with_archive').select('id,created_at,url,grid:raw_payload->grid').eq('page_kind', 'intel').or(scope).order('created_at', { ascending: false }).limit(40)
-      if (gridResult.error) fail(gridResult.error)
-      const gridRecs = gridResult.data || []
+      const gridArchiveScope = `record->>kingdom_id.eq.${account.province_location},record->>kingdom_id.is.null`
+      const [gridHotResult, gridArchiveResult] = await Promise.all([
+        db.from('spartan_intel_records').select('id,capture_id,created_at,url,grid:raw_payload->grid')
+          .eq('page_kind', 'intel').or(scope).order('created_at', { ascending: false }).limit(40),
+        db.from('spartan_operational_archive')
+          .select('archive_source_id:source_id,id:record->>id,capture_id:record->>capture_id,created_at:record->>created_at,url:record->>url,grid:record->raw_payload->grid')
+          .eq('source_table', 'spartan_intel_records')
+          .eq('record->>page_kind', 'intel')
+          .or(gridArchiveScope),
+      ])
+      if (gridHotResult.error) fail(gridHotResult.error)
+      if (gridArchiveResult.error) fail(gridArchiveResult.error)
+      const gridRecs = mergeIntelRows(gridHotResult.data || [], gridArchiveResult.data || [], 40)
       const roster = new Map<string, any>()
       const missing = (value: any) => value == null || value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'number' && !Number.isFinite(value))
       for (const g of gridRecs as any[]) {
