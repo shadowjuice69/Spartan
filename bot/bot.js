@@ -4,7 +4,6 @@ const { Client, GatewayIntentBits, Options } = require('discord.js');
 const discordJsVersion = require('discord.js').version || 'unknown';
 const logger = require('./services/logger');
 const errorHandler = require('./services/errorHandler');
-const config = require('./config/config');
 const directMusicAdapter = require('./services/directMusicAdapter');
 const musicPlayer = require('./services/musicPlayerService');
 const interactions = require('./core/interactions');
