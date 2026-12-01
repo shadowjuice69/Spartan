@@ -117,7 +117,7 @@ const NAV_OWNER: Array<[string, string]> = [['Owner Console', '/owner/accounts']
 
 export function Shell(props: {
   title: string; eyebrow: string; subtitle: string; accent: string
-  data?: any; error?: string; loading?: boolean; retrying?: boolean; reload?: () => void
+  data?: any; error?: string; loading?: boolean; reload?: () => void
   right?: ReactNode; children: ReactNode
 }) {
   const router = useRouter()
@@ -172,7 +172,7 @@ export function Shell(props: {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {props.right}
             <span className="sp-pill"><span className="sp-dot" />{props.data?.province ? `${props.data.province} (${props.data.kingdom})` : 'Spartan'}{props.data?.generatedAt ? ` · ${ago(props.data.generatedAt)}` : ''}</span>
-            {props.reload && <button className="sp-btn" onClick={props.reload}>{props.retrying ? 'Retrying…' : props.loading ? 'Loading…' : 'Refresh'}</button>}
+            {props.reload && <button className="sp-btn" onClick={props.reload}>{props.loading ? (props.data ? 'Retrying…' : 'Loading…') : 'Refresh'}</button>}
           </div>
         </header>
         {props.error && (
@@ -532,7 +532,6 @@ export function usePageModel(page: string, query = '') {
   const [data, setData] = useState<any>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [retrying, setRetrying] = useState(false)
   const inFlight = useRef<Promise<void> | null>(null)
 
   const load = useCallback(() => {
@@ -542,7 +541,6 @@ export function usePageModel(page: string, query = '') {
 
     const request = (async () => {
       setLoading(true)
-      setRetrying(false)
       setError('')
       try {
         const retryDelays = [1000, 2000]
@@ -560,12 +558,10 @@ export function usePageModel(page: string, query = '') {
               setError(err instanceof Error ? err.message : 'Request failed')
               return
             }
-            setRetrying(true)
             await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]))
           }
         }
       } finally {
-        setRetrying(false)
         setLoading(false)
         inFlight.current = null
       }
@@ -594,7 +590,7 @@ export function usePageModel(page: string, query = '') {
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [load, page])
-  return { data, error, loading, retrying, reload: load }
+  return { data, error, loading, reload: load }
 }
 
 export function seriesFrom(history: any[], key: string, name: string, color: string, format?: (v: number) => string): Series {
