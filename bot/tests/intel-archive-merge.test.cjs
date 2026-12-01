@@ -41,3 +41,12 @@ test('current canonical row wins over its archived copy even when archive timest
   assert.equal(rows[0].id, 'current-id')
   assert.deepEqual(rows[0].parsed_payload, { current: true })
 })
+
+test('current source row excludes its archived copy even if capture IDs differ', () => {
+  const rows = mergeIntelRows(
+    [{ id: 'source-row-1', capture_id: 'current-capture', captured_at: '2026-11-30T00:00:00Z' }],
+    [{ archive_source_id: 'source-row-1', id: 'source-row-1', capture_id: 'legacy-capture', captured_at: '2026-11-29T00:00:00Z' }],
+  )
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].capture_id, 'current-capture')
+})
