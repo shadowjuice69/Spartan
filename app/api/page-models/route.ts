@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic'
 // The old Intel query pulled ~18 MB per request and timed out.
 const COLUMNS = 'id,capture_id,source_id,user_id,province_id,kingdom_id,visibility,page_kind,url,source,captured_at,created_at,age,expires_at,archived,archived_at,parsed_payload,raw_text'
 const HOT_COLUMNS = 'id,capture_id,source_id,user_id,province_id,kingdom_id,visibility,page_kind,url,source,captured_at,created_at,age,expires_at,parsed_payload,raw_text'
-const ARCHIVE_COLUMNS = 'source_id,archived_at,id:record->>id,capture_id:record->>capture_id,user_id:record->>user_id,province_id:record->>province_id,kingdom_id:record->>kingdom_id,visibility:record->>visibility,page_kind:record->>page_kind,url:record->>url,source:record->>source,captured_at:record->>captured_at,created_at:record->>created_at,age:record->>age,expires_at:record->>expires_at,parsed_payload:record->parsed_payload,raw_text:record->>raw_text'
+const ARCHIVE_COLUMNS = 'archived_at,id:record->>id,capture_id:record->>capture_id,source_id:record->>source_id,user_id:record->>user_id,province_id:record->>province_id,kingdom_id:record->>kingdom_id,visibility:record->>visibility,page_kind:record->>page_kind,url:record->>url,source:record->>source,captured_at:record->>captured_at,created_at:record->>created_at,age:record->>age,expires_at:record->>expires_at,parsed_payload:record->parsed_payload,raw_text:record->>raw_text'
 const CACHE = new Map<string, { at: number; body: any }>()
 const TTL_MS = 30_000
 
