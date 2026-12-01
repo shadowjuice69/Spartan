@@ -187,7 +187,16 @@ export function Shell(props: {
               <b>HISTORICAL SAMPLE</b> · {throneHistoryStale} older capture{throneHistoryStale === 1 ? '' : 's'} in the history sample {throneHistoryStale === 1 ? 'is' : 'are'} expired or archived{throneHistoryArchived ? ` (${throneHistoryArchived} archived)` : ''}. These records are retained for history and do not determine the primary Throne status.
             </div>}
           </>
-        ) : staleCount > 0 && <div style={{marginBottom:14,padding:'11px 13px',border:'1px solid rgba(229,180,107,.3)',background:'rgba(229,180,107,.07)',borderRadius:9,color:'#e5b46b',fontSize:10,lineHeight:1.5}}><b>LAST-KNOWN DATA</b> · This page's data sample includes {staleCount} expired or archived records{archivedCount ? ` (${archivedCount} archived)` : ''}. Original capture times are preserved; verify freshness before acting on older intelligence.</div>}
+        ) : (() => {
+          const primary = props.data?.dataFreshness?.primary
+          const hasPrimaryStale = primary && Object.prototype.hasOwnProperty.call(primary, 'stale')
+          if (hasPrimaryStale) {
+            if (primary.stale) return <div style={{marginBottom:14,padding:'12px 14px',border:'1px solid rgba(255,107,107,.5)',background:'rgba(255,80,80,.12)',borderRadius:9,color:'#ffaaaa',fontSize:11,lineHeight:1.5}}><b>PRIMARY DATA WARNING</b> · The latest primary capture is stale or archived. Capture this page again before relying on these values as current.</div>
+            if (staleCount > 0) return <div style={{marginBottom:14,padding:'9px 12px',border:'1px solid rgba(148,163,184,.18)',background:'rgba(148,163,184,.045)',borderRadius:9,color:'#9aa8b7',fontSize:10,lineHeight:1.5}}><b>HISTORICAL SAMPLE</b> · {staleCount} older record{staleCount === 1 ? '' : 's'} in this page's sample {staleCount === 1 ? 'is' : 'are'} expired or archived{archivedCount ? ` (${archivedCount} archived)` : ''}. The primary data is current.</div>
+            return null
+          }
+          return staleCount > 0 ? <div style={{marginBottom:14,padding:'11px 13px',border:'1px solid rgba(229,180,107,.3)',background:'rgba(229,180,107,.07)',borderRadius:9,color:'#e5b46b',fontSize:10,lineHeight:1.5}}><b>LAST-KNOWN DATA</b> · This page's data sample includes {staleCount} expired or archived records{archivedCount ? ` (${archivedCount} archived)` : ''}. Original capture times are preserved; verify freshness before acting on older intelligence.</div> : null
+        })()}
         {props.children}
       </main>
     </div>
@@ -526,13 +535,22 @@ export function usePageModel(page: string, query = '') {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const response = await fetch(`/api/page-models?page=${encodeURIComponent(page)}${query}`, { cache: 'no-store' })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
-      setData(body)
-      setError('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Request failed')
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await fetch(`/api/page-models?page=${encodeURIComponent(page)}${query}`, { cache: 'no-store' })
+          const body = await response.json().catch(() => ({}))
+          if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+          setData(body)
+          setError('')
+          return
+        } catch (err) {
+          if (attempt === 1) {
+            setError(err instanceof Error ? err.message : 'Request failed')
+          } else {
+            await new Promise(resolve => setTimeout(resolve, 1200))
+          }
+        }
+      }
     } finally {
       setLoading(false)
     }
