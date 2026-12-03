@@ -1,10 +1,9 @@
 require('dotenv').config();
 const http = require('http');
-const { Client, GatewayIntentBits, PermissionFlagsBits, Options } = require('discord.js');
+const { Client, GatewayIntentBits, Options } = require('discord.js');
 const discordJsVersion = require('discord.js').version || 'unknown';
 const logger = require('./services/logger');
 const errorHandler = require('./services/errorHandler');
-const config = require('./config/config');
 const directMusicAdapter = require('./services/directMusicAdapter');
 const musicPlayer = require('./services/musicPlayerService');
 const interactions = require('./core/interactions');
@@ -16,8 +15,6 @@ const ageUpdateMessageHandler = require('./services/ageUpdateMessageHandler');
 const { syncWikiFile } = require('./services/spartanWikiService');
 
 if (!process.env.DISCORD_TOKEN) throw new Error('DISCORD_TOKEN is required');
-const CLEANUP_CHANNEL_ID = config.cleanupChannelId;
-const CLEANUP_AUTHOR_ID = config.cleanupAuthorId;
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.MessageContent],
   // Bound retained message history; live message events still process normally.
@@ -45,46 +42,9 @@ client.on('interactionCreate', interaction => {
 client.on('messageCreate', async message => {
   spartanBotBridge.inboundMessage(message).catch(() => {});
   try {
-    if (await ageUpdateMessageHandler(message)) return;
-    if (!message.content?.trim().toLowerCase().startsWith('!clearbot')) return;
-    if (!message.guild || !message.member?.permissions?.has(PermissionFlagsBits.Administrator)) return;
-    // Fail closed: cleanup is restricted to its configured channel and target author.
-    // IDs cannot be overridden through command arguments.
-    if (!CLEANUP_CHANNEL_ID || !CLEANUP_AUTHOR_ID) {
-      logger.warn('[CLEARBOT] Ignored: CLEANUP_CHANNEL_ID and CLEANUP_AUTHOR_ID must both be configured');
-      return;
-    }
-    if (message.channelId !== CLEANUP_CHANNEL_ID || message.author?.bot) return;
-    const parts = message.content.trim().split(/\s+/);
-    if (parts.length !== 1) return message.reply('❌ Usage: `!clearbot` (run this in the configured cleanup channel).');
-    const channelId = CLEANUP_CHANNEL_ID;
-    const authorId = CLEANUP_AUTHOR_ID;
-    if (!/^\d{17,20}$/.test(channelId) || !/^\d{17,20}$/.test(authorId)) {
-      logger.warn('[CLEARBOT] Ignored: configured cleanup IDs are invalid');
-      return;
-    }
-    const channel = await client.channels.fetch(channelId);
-    if (!channel?.isTextBased() || !channel.messages) return message.reply('❌ That channel is not a text channel I can read.');
-    let before; let deleted = 0; let scanned = 0;
-    while (true) {
-      const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) });
-      if (!batch.size) break;
-      scanned += batch.size;
-      const targets = batch.filter(m => m.author?.id === authorId);
-      if (targets.size) {
-        const removable = targets.filter(m => Date.now() - m.createdTimestamp < 14 * 24 * 60 * 60 * 1000);
-        const old = targets.filter(m => Date.now() - m.createdTimestamp >= 14 * 24 * 60 * 60 * 1000);
-        if (removable.size) deleted += (await channel.bulkDelete(removable, true)).size;
-        for (const msg of old.values()) { try { await msg.delete(); deleted++; } catch (error) { logger.warn(`[CLEARBOT] Could not delete old message ${msg.id}: ${error.message}`); } }
-      }
-      before = batch.last().id;
-      if (batch.size < 100) break;
-    }
-    await message.reply(`✅ Cleared ${deleted} message(s) from <#${channelId}> posted by <@${authorId}>. Scanned ${scanned} message(s).`);
-    logger.info(`[CLEARBOT] deleted=${deleted} scanned=${scanned} channel=${channelId} author=${message.author.id}`);
+    await ageUpdateMessageHandler(message);
   } catch (error) {
-    errorHandler.handle(error, { source: 'discord.clearbot' });
-    if (!message.replied) message.reply(`❌ Cleanup failed: ${errorHandler.userMessage(error)}`).catch(() => {});
+    errorHandler.handle(error, { source: 'discord.messageCreate' });
   }
 });
 

@@ -32,7 +32,9 @@ const logsHandler=require('./commands/logsHandler');
 const alertsHandler=require('./commands/alertsHandler');
 const broadcastHandler=require('./commands/broadcastHandler');
 const setkingdomHandler=require('./commands/setkingdomHandler');
+const clearbotHandler=require('./commands/clearbotHandler');
 const COMMANDS={
+ clearbot:{'':clearbotHandler},
  spartan:{register:spartanRegister,status:spartanStatus,ask:spartanHandler,access:spartanAccessHandler,help:helpHandler,wiki:wikiHandler},
  'spartan-music':{join:musicHandler,play:musicHandler,pause:musicHandler,resume:musicHandler,skip:musicHandler,stop:musicHandler,queue:musicHandler,nowplaying:musicHandler,volume:musicHandler},
  'spartan-intel':{check:intelOpsHandler,capturehealth:intelOpsHandler,incoming:intelOpsHandler,eta:intelOpsHandler,status:intelOpsHandler,left:intelOpsHandler,plunders:intelOpsHandler,survey:intelOpsHandler,oprate:intelOpsHandler,kdecon:intelOpsHandler,econ:intelOpsHandler,tppa:intelOpsHandler,canonical:intelOpsHandler},
@@ -40,7 +42,7 @@ const COMMANDS={
  'spartan-war':{analyze:analyzeWarHandler,summary:warSummaryHandler,board:warBoardHandler,status:warHandler,target:targetHandler,ambush:ambushHandler,intel:intelHandler},
  'spartan-admin':{panel:adminHandler,logs:logsHandler,admins:adminsHandler,access:spartanAccessHandler,alerts:alertsHandler,broadcast:broadcastHandler,setkingdom:setkingdomHandler}
 };
-for(const [command,subs] of Object.entries(COMMANDS))for(const [sub,handler] of Object.entries(subs)){if(!commandRegistry.has(command,sub)){const access=command==='spartan'&&(sub==='register'||sub==='status'||sub==='help'||sub==='wiki')?'public':command==='spartan'&&sub==='access'?'admin':command==='spartan-admin'?'admin':'registered';commandRegistry.register(command,sub,handler,{access});}}
+for(const [command,subs] of Object.entries(COMMANDS))for(const [sub,handler] of Object.entries(subs)){if(!commandRegistry.has(command,sub)){const access=command==='spartan'&&(sub==='register'||sub==='status'||sub==='help'||sub==='wiki')?'public':command==='spartan'&&sub==='access'?'admin':command==='spartan-admin'?'admin':command==='clearbot'?'public':'registered';commandRegistry.register(command,sub,handler,{access});}}
 async function hasSpartanAccess(userId){return spartanAccess.hasAccess(userId);}
 
 function forceEphemeralInteraction(interaction){
@@ -68,7 +70,7 @@ module.exports=async function commandHandler(interaction){
  const command=interaction.commandName;let sub='';try{sub=interaction.options.getSubcommand(false)||'';}catch(_){sub='';}
  const entry=commandRegistry.get(command,sub);logger.info(`[SPARTAN COMMAND] /${command}${sub?` ${sub}`:''} entry=${entry?'found':'missing'}`);
  if(!entry)return interaction.reply({content:`❌ Unknown Spartan command: /${command}${sub?` ${sub}`:''}`,ephemeral:true});
- if(!['spartan','spartan-music','spartan-intel','spartan-calc','spartan-war','spartan-admin'].includes(command))return interaction.reply({content:'❌ This command surface has been retired. Use the new `/spartan` commands.',ephemeral:true});
+ if(!['spartan','spartan-music','spartan-intel','spartan-calc','spartan-war','spartan-admin','clearbot'].includes(command))return interaction.reply({content:'❌ This command surface has been retired. Use the new `/spartan` commands.',ephemeral:true});
  interaction=forceEphemeralInteraction(interaction);
  try{
   // Acknowledge database-backed Intel and calculator commands before permission lookups.
